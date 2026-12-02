@@ -72,7 +72,7 @@ ${q ? '' : `<div class="afTabs">${tabs.map(([k, l]) => `<button class="${k === t
     const c = (+f.c || 0) * grams / 100, xe = c / xeG();
     el.innerHTML = `<div class="afCard">${head()}
 <div class="afPick"><span class="afImg big">${foodIcon(f.name)}</span><div><b>${esc(f.name)}</b><div class="muted">${f1(f.c)} г углеводов на 100 г</div></div></div>
-${L.length ? `<div class="afLbl">Мера</div><div class="afChips">${L.map(([l, w]) => `<button class="${l === msr ? 'on' : ''}" onclick="DMAddFood.msr('${l}',${w})">${l} <small>≈${w} г</small></button>`).join('')}<button class="${!msr ? 'on' : ''}" onclick="DMAddFood.msr(null)">в граммах</button></div>` : ''}
+${L.length ? `<div class="afLbl">Мера</div><div class="afChips">${L.map(([l, w]) => `<button class="${l === msr ? 'on' : ''}" onclick="DMAddFood.msr('${l}',${w})">${l}${/ г$/.test(l) ? '' : ` <small>≈${w} г</small>`}</button>`).join('')}<button class="${!msr ? 'on' : ''}" onclick="DMAddFood.msr(null)">в граммах</button></div>` : ''}
 ${msr ? `<div class="afLbl">Сколько</div><div class="afChips">${[0.5, 1, 1.5, 2, 3, 4, 5].map(n => `<button class="${n === cnt ? 'on' : ''}" onclick="DMAddFood.count(${n})">${String(n).replace('.', ',')}</button>`).join('')}</div>`
         : `<div class="afLbl">Вес, г</div><div class="afGrams"><button onclick="DMAddFood.step(-10)">−</button><input id="afG" type="number" inputmode="numeric" class="input" value="${grams}" oninput="DMAddFood.grams(this.value)"><button onclick="DMAddFood.step(10)">+</button></div>`}
 <div class="afSum" id="afSum">${sumHtml(c, xe)}</div>
