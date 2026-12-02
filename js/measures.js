@@ -6,7 +6,7 @@
   const BY_NAME = [
     L(/лепёшк|лепешк/i, [['целая', 250], ['половина', 125], ['четверть', 60], ['кусок', 40]]),
     L(/^чай|ак чай/i, [['пиала', 150], ['чашка', 200], ['стакан', 250]]),
-    L(/батончик nut&go банан/i, [['штука', 42]]), L(/батончик nut&go фисташка/i, [['штука', 28]]), L(/батончик nut&go/i, [['штука', 36]]), L(/карамель/i, [['штука', 5]]), L(/конфеты|конфета/i, [['штука', 13]]),
+    L(/батончик nut&go банан/i, [['штука 42 г', 42], ['штука 36 г', 36], ['штука 28 г', 28]]), L(/батончик nut&go фисташка/i, [['штука 28 г', 28], ['штука 36 г', 36], ['штука 42 г', 42]]), L(/батончик nut&go/i, [['штука 36 г', 36], ['штука 28 г', 28], ['штука 42 г', 42]]), L(/карамель/i, [['штука', 5]]), L(/конфеты|конфета/i, [['штука', 13]]),
     L(/шоколадная плитка/i, [['долька', 5], ['ряд (4 дольки)', 20], ['плитка 100 г', 100]]),
     L(/^хлеб|батон|бородин/i, [['ломтик', 30], ['кусок толстый', 50]]),
     L(/лаваш/i, [['лист', 60], ['половина листа', 30]]),
@@ -56,7 +56,7 @@
     if (!f) { const it = (getMenu()[ctx.meal] || []).find(x => x.id === ctx.id); f = it && db.foods.find(x => x.id === it.foodId); L = list(f) }
     const cur = L.find(x => x[0] === ctx.m), g = cur ? Math.round(cur[1] * ctx.n) : 0;
     el.innerHTML = `<div class="measureCard" role="dialog"><div class="row" style="justify-content:space-between;align-items:center"><b>${f.name}</b><button class="navClose" onclick="DMMeasure.close()">✕</button></div>
-${L.length ? `<div class="muted" style="margin:6px 0 4px">Мера</div><div class="mBtns">${L.map(([l, w]) => `<button class="btn small ${l === ctx.m ? '' : 'secondary'}" onclick="DMMeasure.pick('${l}')">${l} <span class="muted">≈${w} г</span></button>`).join('')}</div>
+${L.length ? `<div class="muted" style="margin:6px 0 4px">Мера</div><div class="mBtns">${L.map(([l, w]) => `<button class="btn small ${l === ctx.m ? '' : 'secondary'}" onclick="DMMeasure.pick('${l}')">${l}${/ г$/.test(l) ? '' : ` <span class="muted">≈${w} г</span>`}</button>`).join('')}</div>
 <div class="muted" style="margin:10px 0 4px">Сколько</div><div class="mBtns">${N.map(n => `<button class="btn small ${n === ctx.n ? '' : 'secondary'}" onclick="DMMeasure.count(${n})">${fmtN(n)}</button>`).join('')}</div>
 <div class="mSum">${fmtN(ctx.n)} × ${ctx.m} ≈ <b>${g} г</b></div>
 <button class="btn" style="width:100%" onclick="DMMeasure.apply(${g})">Записать ${g} г</button>` : `<p class="muted">Для этого продукта мер нет — введите вес в граммах.</p>`}
