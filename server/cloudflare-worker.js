@@ -35,6 +35,15 @@ ${ref?`На фото есть ориентир известного размер
 Каталог: ${names.join('; ')}`;
 }
 
+/* Понятные сообщения об ошибках Claude API (баланс, ключ, лимиты) */
+function apiErr(r,j){
+  const m=String(j?.error?.message||'');
+  if(/credit balance|too low|billing/i.test(m))return J(402,{error:'Закончились средства на распознавание фото. Пополните баланс в Claude Console (platform.claude.com → Billing → Buy credits) и повторите.',code:'no_credit'});
+  if(r.status===401||r.status===403)return J(502,{error:'Ключ Claude API недействителен или истёк. Создайте новый ключ в Claude Console и вставьте его в секрет ANTHROPIC_API_KEY воркера.',code:'bad_key'});
+  if(r.status===429||r.status===529)return J(503,{error:'Сервис распознавания сейчас перегружен. Повторите через минуту.',code:'busy'});
+  return J(502,{error:m||('Ошибка API '+r.status)});
+}
+
 /* ---------- Распознавание фото ---------- */
 async function foodPhoto(req,env){
   let b;try{b=await req.json()}catch{return J(400,{error:'Неверный запрос.'})}
@@ -44,7 +53,7 @@ async function foodPhoto(req,env){
   const model=env.ANTHROPIC_MODEL||'claude-sonnet-5-5';
   const content=imgs.map(x=>({type:'image',source:{type:'base64',media_type:x.mediaType||'image/jpeg',data:String(x.data).replace(/^data:[^,]+,/,'')}}));content.push({type:'text',text:buildPrompt(b)});
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},body:JSON.stringify({model,max_tokens:1500,messages:[{role:'user',content}]})});
-  const j=await r.json().catch(()=>({}));if(!r.ok)return J(502,{error:j?.error?.message||('Ошибка API '+r.status)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)return apiErr(r,j);
   const text=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');const m=text.match(/\{[\s\S]*\}/);if(!m)return J(502,{error:'Ответ модели не в формате JSON.'});
   let out;try{out=JSON.parse(m[0])}catch{return J(502,{error:'Ответ модели не разобран.'})}
   out.items=(Array.isArray(out.items)?out.items:[]).map(x=>({name:String(x.name||''),catalogName:x.catalogName?String(x.catalogName):null,grams:Math.max(0,Math.round(+x.grams||0)),confidence:['low','medium','high'].includes(x.confidence)?x.confidence:'low',note:String(x.note||'')}));
@@ -482,7 +491,7 @@ async function medicalDoc(req,env){
     return mt==='application/pdf'?{type:'document',source:{type:'base64',media_type:'application/pdf',data}}:{type:'image',source:{type:'base64',media_type:mt,data}}});
   content.push({type:'text',text:`Всего страниц: ${files.length}.\n`+DOC_PROMPT});
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},body:JSON.stringify({model,max_tokens:32000,messages:[{role:'user',content}]})});
-  const j=await r.json().catch(()=>({}));if(!r.ok)return J(502,{error:j?.error?.message||('Ошибка API '+r.status)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)return apiErr(r,j);
   const text=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
   const o=parseLoose(text);if(!o)return J(502,{error:'Не удалось разобрать ответ модели'+(j.stop_reason==='max_tokens'?' — документов слишком много за раз, попробуйте по 3–4 страницы.':'.')+' Попробуйте ещё раз.',stop:j.stop_reason,tail:text.slice(-300)});
   const truncated=j.stop_reason==='max_tokens';
@@ -526,7 +535,7 @@ async function nightscout(req,env,path,ctx){
   return J(200,[]);
 }
 
-const SERVER_VERSION='v64.54'; /* меняется при каждом изменении кода сервера; приложение сравнивает с файлом на сайте */
+const SERVER_VERSION='v64.166'; /* меняется при каждом изменении кода сервера; приложение сравнивает с файлом на сайте */
 export default{async scheduled(ev,env,ctx){if(env.DB)ctx.waitUntil((async()=>{await ensureSchema(env);try{await pollAll(env)}catch(e){}if(new Date().getMinutes()%10<5)await staleSweep(env)})())},
 async fetch(req,env,ctx){
   const path=new URL(req.url).pathname;
