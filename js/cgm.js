@@ -6,7 +6,7 @@
 const ARROW={DoubleUp:'⇈',SingleUp:'↑',FortyFiveUp:'↗',Flat:'→',FortyFiveDown:'↘',SingleDown:'↓',DoubleDown:'⇊'};
 const ARROW_RU={DoubleUp:'быстро растёт',SingleUp:'растёт',FortyFiveUp:'медленно растёт',Flat:'стабильно',FortyFiveDown:'медленно снижается',SingleDown:'снижается',DoubleDown:'быстро снижается'};
 const FRESH_MIN=20;
-let readings=[],device='',connected=null,timer=null,lastFetch=0,err='',connectHtml='';
+let readings=[],device='',connected=null,timer=null,lastFetch=0,fullAt=0,err='',connectHtml='';
 
 function C(){return (window.db&&db.cloud2)||{}}
 function server(){return (C().server||db.settings?.photo?.server||'https://my-diabet.ajokendo.workers.dev').replace(/\/$/,'')}
@@ -41,9 +41,12 @@ async function refresh(force){
   if(!ready())return;
   if(!force&&Date.now()-lastFetch<45e3)return;
   lastFetch=Date.now();
-  const last=readings.length?readings[readings.length-1].t:Date.now()-36*3600e3;
+  /* v64.171: показания могут приходить с опозданием (xDrip+ шлёт пачкой, импорт из Nightscout) — берём с запасом 3 ч назад, а раз в 20 минут перечитываем все 36 ч */
+  const now0=Date.now(),full=!readings.length||now0-fullAt>20*60e3;
+  const last=readings.length?readings[readings.length-1].t:now0-36*3600e3;
+  const since=full?now0-36*3600e3:Math.max(now0-36*3600e3,last-3*3600e3);
   try{
-    const j=await api(`/v1/patients/${encodeURIComponent(C().patientId)}/cgm?since=${last}`);
+    const j=await api(`/v1/patients/${encodeURIComponent(C().patientId)}/cgm?since=${since}`);if(full)fullAt=now0;
     connected=j.connected;if(j.device)device=j.device;err='';
     const seen=new Set(readings.map(x=>x.t));
     (j.readings||[]).forEach(x=>{if(!seen.has(x.t))readings.push(x)});
@@ -223,7 +226,7 @@ async function importNs(){if(importBusy)return;const url=(document.getElementByI
       const j=await fetch(server()+`/v1/patients/${encodeURIComponent(C().patientId)}/cgm-import`,{method:'POST',headers:{'Authorization':'Bearer '+C().token,'Content-Type':'application/json'},body:JSON.stringify({url,secret,from,to})}).then(async r=>{const x=await r.json().catch(()=>({}));if(!r.ok)throw new Error(x.error||('Ошибка '+r.status));return x});
       total+=j.found||0;if(j.first)oldest=Math.min(oldest||j.first,j.first)}
     importMsg=total?`<div class="notice" style="background:#f0fdfa;border-color:#99f6e4">Готово: перенесено показаний — <b>${total.toLocaleString('ru-RU')}</b>, самые ранние от ${new Date(oldest).toLocaleDateString('ru-RU')}. Они уже учитываются в отчёте врачу и аналитике.</div>`:'<div class="notice">В этом Nightscout за выбранный период показаний не нашлось. Проверьте адрес и ключ.</div>';
-    Object.keys(periodCache).forEach(k=>delete periodCache[k]);gmiAt=0;await rawClear();
+    Object.keys(periodCache).forEach(k=>delete periodCache[k]);gmiAt=0;await rawClear();fullAt=0;refresh(true);
   }catch(e){importMsg=`<div class="notice">${esc(e.message)}${total?` (до ошибки перенесено ${total.toLocaleString('ru-RU')})`:''}</div>`}
   importBusy=false;paintFamily();try{loadGmi()}catch(e){}}
 window.DMCgm={readings:()=>readings,exportCsv,importNs,gmi:()=>gmi,device:()=>device,isConnected:()=>connected,period,periodCached,ready,pending:()=>periodPending,staleOk,askNotify,reportHtml,refresh,connect,copy,paint,paintFamily,latest,hours(h){hoursSel=h;paintGlucose()},readings:()=>readings};
