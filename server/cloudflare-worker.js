@@ -91,8 +91,8 @@ async function sha1(s){return hex(await crypto.subtle.digest('SHA-1',new TextEnc
 async function sha256(s){return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))}
 async function pbkdf2(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:100000},k,256))}
 function safeEq(a,b){if(a.length!==b.length)return false;let r=0;for(let i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0}
-const ROLES={guardian:{write:true,invite:true},patient:{write:true,invite:true},viewer:{write:false,invite:false}};
-const ROLE_RU={guardian:'Родитель',patient:'Пациент',viewer:'Только просмотр'};
+const ROLES={guardian:{write:true,invite:true},sister:{write:true,invite:true},patient:{write:true,invite:true},viewer:{write:false,invite:false}};
+const ROLE_RU={guardian:'Родитель',sister:'Сестра',patient:'Пациент',viewer:'Только просмотр'};
 const CODE_ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode=()=>[...rnd(8)].map(x=>CODE_ALPH[x%CODE_ALPH.length]).join('');
 
@@ -337,13 +337,13 @@ async function sync(req,env,path){
   const mm=path.match(/^\/v1\/patients\/([^/]+)\/members\/([^/]+)$/);
   if(mm&&M==='POST'){const pid=decodeURIComponent(mm[1]),mid=decodeURIComponent(mm[2]),role=await roleIn(env,user.id,pid);if(!role)return J(403,{error:'Нет доступа.'});
     const m=await env.DB.prepare("SELECT id,user_id,role FROM members WHERE id=? AND patient_id=? AND status='active'").bind(mid,pid).first();if(!m)return J(404,{error:'Участник не найден.'});
-    const self=m.user_id===user.id;if(!self&&!ROLES[role].invite)return J(403,{error:'Менять других участников может только родитель или пациент.'});
+    const self=m.user_id===user.id;if(!self&&!ROLES[role].invite)return J(403,{error:'Менять других участников может только родитель, сестра или пациент.'});
     const b=await body(req),name=b.displayName!=null?String(b.displayName).trim().slice(0,60):null,nr=b.role&&ROLES[b.role]?b.role:null;
-    if(b.remove){if(!self&&!ROLES[role].invite)return J(403,{error:'Удалять участников может только родитель или пациент.'});
-      const w3=await env.DB.prepare("SELECT COUNT(*) n FROM members WHERE patient_id=? AND status='active' AND role IN ('guardian','patient') AND id<>?").bind(pid,mid).first();if(!w3||!w3.n)return J(400,{error:'Нельзя удалить последнего участника с правом записи.'});
+    if(b.remove){if(!self&&!ROLES[role].invite)return J(403,{error:'Удалять участников может только родитель, сестра или пациент.'});
+      const w3=await env.DB.prepare("SELECT COUNT(*) n FROM members WHERE patient_id=? AND status='active' AND role IN ('guardian','sister','patient') AND id<>?").bind(pid,mid).first();if(!w3||!w3.n)return J(400,{error:'Нельзя удалить последнего участника с правом записи.'});
       await env.DB.prepare("UPDATE members SET status='removed' WHERE id=?").bind(mid).run();return J(200,{ok:true,removed:true,self})}
     if(nr&&!ROLES[role].invite)return J(403,{error:'Недостаточно прав, чтобы менять роль.'});
-    if(nr==='viewer'&&m.role!=='viewer'){const w2=await env.DB.prepare("SELECT COUNT(*) n FROM members WHERE patient_id=? AND status='active' AND role IN ('guardian','patient') AND id<>?").bind(pid,mid).first();if(!w2||!w2.n)return J(400,{error:'В дневнике должен остаться хотя бы один участник с правом записи.'})}
+    if(nr==='viewer'&&m.role!=='viewer'){const w2=await env.DB.prepare("SELECT COUNT(*) n FROM members WHERE patient_id=? AND status='active' AND role IN ('guardian','sister','patient') AND id<>?").bind(pid,mid).first();if(!w2||!w2.n)return J(400,{error:'В дневнике должен остаться хотя бы один участник с правом записи.'})}
     const ops=[];if(name)ops.push(env.DB.prepare('UPDATE members SET display_name=? WHERE id=?').bind(name,mid));if(nr)ops.push(env.DB.prepare('UPDATE members SET role=? WHERE id=?').bind(nr,mid));if(name&&self)ops.push(env.DB.prepare('UPDATE users SET display_name=? WHERE id=?').bind(name,user.id));
     if(ops.length)await env.DB.batch(ops);return J(200,{ok:true,self})}
   const pm=path.match(/^\/v1\/patients\/([^/]+)\/(members|invitations)$/);
@@ -535,7 +535,7 @@ async function nightscout(req,env,path,ctx){
   return J(200,[]);
 }
 
-const SERVER_VERSION='v64.166'; /* меняется при каждом изменении кода сервера; приложение сравнивает с файлом на сайте */
+const SERVER_VERSION='v64.172'; /* меняется при каждом изменении кода сервера; приложение сравнивает с файлом на сайте */
 export default{async scheduled(ev,env,ctx){if(env.DB)ctx.waitUntil((async()=>{await ensureSchema(env);try{await pollAll(env)}catch(e){}if(new Date().getMinutes()%10<5)await staleSweep(env)})())},
 async fetch(req,env,ctx){
   const path=new URL(req.url).pathname;
